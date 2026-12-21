@@ -1,3 +1,5 @@
+> **New path (2026-12-21):** webbox can also run on the GitHub-App based relay in azdevex/runner-relay (Worker, no tokens in either repo). Its host workflow here is `.github/workflows/relay-host.yml` (script `scripts/relay-host.py`). Cut-over and rollback steps are in azdevex/runner-relay `docs/status.md`. Everything below (relay.yml, ADO pipeline 104, `RELAY_GITHUB_TOKEN`, webhook 695636582) is unchanged and remains the rollback.
+
 # Runner relay setup and diagnosis
 
 Private webbox jobs run on disposable self-hosted JIT runners supplied by

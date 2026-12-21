@@ -1,0 +1,41 @@
+name: Runner relay host (new path)
+run-name: relay ${{ inputs.id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: Opaque relay id (24 hex)
+        required: true
+        type: string
+      os:
+        description: Runner OS
+        required: true
+        type: choice
+        options: [linux, windows, macos]
+
+# Dispatch only (never pull_request*, issue_comment ...). No secrets are used anywhere in this repository.
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: relay-${{ inputs.id }}
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    runs-on: ${{ inputs.os == 'windows' && 'windows-latest' || inputs.os == 'macos' && 'macos-15-intel' || 'ubuntu-latest' }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Serve one job
+        shell: python
+        env:
+          RELAY_ID: ${{ inputs.id }}
+          RELAY_OS: ${{ inputs.os }}
+        run: |
+          import runpy
+          runpy.run_path("scripts/relay-host.py", run_name="__main__")
