@@ -117,6 +117,30 @@ def serve(runner, jit, system, timeout=MAX_SECONDS):
     return result[-1]
 
 
+def start_heartbeat():
+    """Start the standalone heartbeat process (region + liveness to the Worker). Best effort: it must never fail or slow this job."""
+    try:
+        path = Path(__file__).with_name("relay-heartbeat.py")
+        return subprocess.Popen([sys.executable, str(path)], stdin=subprocess.PIPE, text=True)
+    except Exception:
+        print("::warning::relay heartbeat could not start (job unaffected)", flush=True)
+        return None
+
+
+def stop_heartbeat(process, outcome):
+    if process is None:
+        return
+    try:
+        process.stdin.write(re.sub(r"[^A-Za-z0-9_.-]", "", outcome)[:32] + "\n")
+        process.stdin.close()
+        process.wait(timeout=15)
+    except Exception:
+        try:
+            process.kill()
+        except Exception:
+            pass
+
+
 def main():
     relay_id, system = os.environ.get("RELAY_ID", ""), os.environ.get("RELAY_OS", "")
     if not re.fullmatch(r"[0-9a-f]{24}", relay_id) or system not in ASSETS:
@@ -124,10 +148,19 @@ def main():
     if EXPECTED.get(platform.system()) != system:
         raise ValueError("Requested OS does not match this hosted runner")
     print("Relay " + relay_id + " (" + system + ")", flush=True)
+    heartbeat, outcome = start_heartbeat(), "Error"
+    try:
+        code, outcome = run(relay_id, system)
+        return code
+    finally:
+        stop_heartbeat(heartbeat, outcome)
+
+
+def run(relay_id, system):
     answer = ask_jit(oidc_token(), relay_id)
     if answer.get("skip"):
         summary("Relay " + relay_id + ": nothing to do")
-        return 0
+        return 0, "Skipped"
     jit = answer["jit"]
     print("::add-mask::" + jit, flush=True)
     with tempfile.TemporaryDirectory(prefix="relay-") as temp:
@@ -135,7 +168,7 @@ def main():
         print("Runner v%s downloaded, checksum verified; listening once" % VERSION, flush=True)
         outcome = serve(runner, jit, system)
     summary("Relay " + relay_id + ": private job " + outcome)
-    return 0 if outcome == "Succeeded" else 1
+    return (0 if outcome == "Succeeded" else 1), outcome
 
 
 if __name__ == "__main__":
