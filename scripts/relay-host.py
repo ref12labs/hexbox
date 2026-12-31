@@ -54,7 +54,8 @@ def ask_jit(token, relay_id):
             return json.load(r)
     except urllib.error.HTTPError as error:
         try:
-            reason = str(json.load(error).get("reason", ""))[:120]
+            body = json.load(error)
+            reason = ": ".join(str(body[k]) for k in ("error", "reason") if body.get(k))[:200]
         except Exception:
             reason = ""
         raise RuntimeError("relay refused the request: HTTP %d %s" % (error.code, reason)) from None
